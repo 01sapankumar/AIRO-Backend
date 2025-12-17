@@ -64,13 +64,10 @@ exports.createInquiry = async (req, res) => {
     
     let images = [];
     
-    // Handle file uploads if any
-    if (req.files && req.files.images) {
-      if (Array.isArray(req.files.images)) {
-        images = req.files.images.map(file => `/uploads/inquiries/${file.filename}`);
-      } else {
-        images = [`/uploads/inquiries/${req.files.images.filename}`];
-      }
+    // Handle file uploads if any (multer .array('images', 3) -> req.files is an array)
+    if (Array.isArray(req.files) && req.files.length) {
+      const host = `${req.protocol}://${req.get('host')}`;
+      images = req.files.map(file => `${host}/uploads/inquiries/${file.filename}`);
     }
     
     // Add any direct image URLs
@@ -370,17 +367,35 @@ exports.deleteInquiry = async (req, res) => {
       });
     }
 
-    // Delete associated images if any
-    if (inquiry.images && inquiry.images.length > 0) {
-      inquiry.images.forEach(image => {
-        const imagePath = path.join(__dirname, '..', 'public', image);
-        if (fs.existsSync(imagePath)) {
-          fs.unlinkSync(imagePath);
+    // Delete associated images if any (supports absolute URLs and relative paths)
+    if (Array.isArray(inquiry.images) && inquiry.images.length > 0) {
+      for (const image of inquiry.images) {
+        try {
+          let relPath = image;
+          // If it's an absolute URL, extract pathname
+          try {
+            if (typeof image === 'string' && /^https?:\/\//i.test(image)) {
+              const u = new URL(image);
+              relPath = u.pathname; // e.g. /uploads/inquiries/xxx.png
+            }
+          } catch (_) {
+            // ignore URL parse errors
+          }
+          // Only delete files under /uploads
+          if (typeof relPath === 'string' && relPath.startsWith('/uploads/')) {
+            const absPath = path.join(__dirname, '..', relPath);
+            if (fs.existsSync(absPath)) {
+              fs.unlinkSync(absPath);
+            }
+          }
+        } catch (e) {
+          // continue on individual file errors
+          console.error('Error deleting image file:', e);
         }
-      });
+      }
     }
 
-    await inquiry.remove();
+    await Inquiry.findByIdAndDelete(req.params.id);
 
     res.status(200).json({
       success: true,

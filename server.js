@@ -12,6 +12,7 @@ const authRoutes = require('./routes/auth');
 const partRoutes = require('./routes/parts');
 const adminRoutes = require('./routes/admin');
 const inquiryRoutes = require('./routes/inquiries');
+const heroImageRoutes = require('./routes/heroImages');
 
 // Create uploads directory if it doesn't exist
 const uploadsDir = path.join(__dirname, 'public/uploads');
@@ -21,15 +22,20 @@ const app = express();
 
 // Middleware
 app.use(cors({
-  origin: 'http://localhost:5173',
-  credentials: true,
+  // Reflect request origin (safest for development; we use Bearer tokens, not cookies)
+  origin: true,
+  credentials: false,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  optionsSuccessStatus: 200,
 }));
-app.use(express.json());
+
+// Explicitly handle preflight for all routes
+app.options('*', cors());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ limit: '10mb', extended: true }));
 app.use(morgan('dev'));
 app.use(cookieParser());
-app.use(fileUpload());
 
 // Static files
 app.use('/uploads', express.static(path.join(__dirname, 'public/uploads')));
@@ -40,6 +46,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/parts', partRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/inquiries', inquiryRoutes);
+app.use('/api/hero-images', heroImageRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
